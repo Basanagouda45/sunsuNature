@@ -6,17 +6,18 @@ import {
   ScrollView,
   Pressable,
   FlatList,
+  Modal,
   useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import BottomSheet, {
   BottomSheetBackdrop,
   BottomSheetView,
 } from "@gorhom/bottom-sheet";
 
-import { colors, font, fontSize, radius, spacing } from "@/src/theme";
+import { colors, font, fontSize, radius, shadow, spacing } from "@/src/theme";
 import { api } from "@/src/api/client";
 import { Category, Product } from "@/src/types";
 import { useFetch } from "@/src/hooks/useFetch";
@@ -45,139 +46,73 @@ const PRICE_RANGES = [
   { label: "Above ₹1000", min: 1000, max: 99999 },
 ];
 
+const MAX_CONTENT_W = 1040;
+
 export default function Shop() {
   const insets = useSafeAreaInsets();
-  const router = useRouter();
-
-  /*
-   * IMPORTANT:
-   * useWindowDimensions makes the grid responsive.
-   * This is better than Dimensions.get('window') because
-   * the layout updates automatically when the screen changes.
-   */
   const { width } = useWindowDimensions();
+  const isDesktop = width >= 768;
 
   const params = useLocalSearchParams<{
     category?: string;
     need?: string;
   }>();
 
-  /*
-   * Responsive columns:
-   *
-   * 1400px+  -> 5 products
-   * 1000px+  -> 4 products
-   * below    -> 2 products
-   */
-  const NUM_COLUMNS = width >= 1400 ? 5 : width >= 1000 ? 4 : 2;
-
-  const GAP = spacing.md;
-
-  /*
-   * Calculate exact product-card width.
-   *
-   * Available width =
-   * screen width
-   * - left/right page padding
-   * - gaps between cards
-   */
-  const CARD_W =
-    (width - spacing.lg * 2 - GAP * (NUM_COLUMNS - 1)) / NUM_COLUMNS;
+  const NUM_COLUMNS = isDesktop ? 3 : 2;
+  const pagePad = isDesktop ? spacing.lg : spacing.md;
+  const GAP = isDesktop ? spacing.lg : spacing.sm + 4;
+  const contentWidth = Math.min(width, MAX_CONTENT_W);
+  const innerWidth = contentWidth - pagePad * 2;
+  const CARD_W = (innerWidth - GAP * (NUM_COLUMNS - 1)) / NUM_COLUMNS;
 
   const categories = useFetch<Category[]>("/categories");
 
   const [selectedCat, setSelectedCat] = useState<string>(
     params.category || "all",
   );
-
   const [need, setNeed] = useState<string | undefined>(params.need);
-
   const [sort, setSort] = useState("recommended");
-
   const [dietary, setDietary] = useState<string | null>(null);
-
   const [priceRange, setPriceRange] = useState<number | null>(null);
-
   const [minRating, setMinRating] = useState(false);
-
   const [inStock, setInStock] = useState(false);
 
   const [products, setProducts] = useState<Product[]>([]);
-
   const [loading, setLoading] = useState(true);
-
   const [error, setError] = useState<string | null>(null);
 
-  const filterSheet = useRef<BottomSheet>(null);
+  const [desktopSortOpen, setDesktopSortOpen] = useState(false);
+  const [desktopFilterOpen, setDesktopFilterOpen] = useState(false);
 
+  const filterSheet = useRef<BottomSheet>(null);
   const sortSheet = useRef<BottomSheet>(null);
 
-  /*
-   * Keep URL params and local state synchronized.
-   */
   useEffect(() => {
-    if (params.category) {
-      setSelectedCat(params.category);
-    }
-
-    if (params.need) {
-      setNeed(params.need);
-    }
+    if (params.category) setSelectedCat(params.category);
+    if (params.need) setNeed(params.need);
   }, [params.category, params.need]);
 
-  /*
-   * Build API query.
-   */
   const query = useMemo(() => {
     const q = new URLSearchParams();
-
-    if (selectedCat && selectedCat !== "all") {
-      q.set("category", selectedCat);
-    }
-
-    if (need) {
-      q.set("need", need);
-    }
-
-    if (sort) {
-      q.set("sort", sort);
-    }
-
-    if (dietary) {
-      q.set("dietary", dietary);
-    }
-
+    if (selectedCat && selectedCat !== "all") q.set("category", selectedCat);
+    if (need) q.set("need", need);
+    if (sort) q.set("sort", sort);
+    if (dietary) q.set("dietary", dietary);
     if (priceRange !== null) {
       q.set("min_price", String(PRICE_RANGES[priceRange].min));
-
       q.set("max_price", String(PRICE_RANGES[priceRange].max));
     }
-
-    if (minRating) {
-      q.set("min_rating", "4");
-    }
-
-    if (inStock) {
-      q.set("in_stock", "true");
-    }
-
+    if (minRating) q.set("min_rating", "4");
+    if (inStock) q.set("in_stock", "true");
     q.set("limit", "50");
-
     return q.toString();
   }, [selectedCat, need, sort, dietary, priceRange, minRating, inStock]);
 
-  /*
-   * Load products from API.
-   */
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
-
     try {
-      const res = await api.get<{
-        products: Product[];
-      }>(`/products?${query}`);
-
+      const res = await api.get<{ products: Product[] }>(`/products?${query}`);
       setProducts(res.products);
     } catch (e: any) {
       setError(e?.message || "Unable to load products");
@@ -186,25 +121,16 @@ export default function Shop() {
     }
   }, [query]);
 
-  /*
-   * Reload whenever filters/sort/category change.
-   */
   useEffect(() => {
     load();
   }, [load]);
 
-  /*
-   * Count active filters.
-   */
   const activeFilterCount =
     (dietary ? 1 : 0) +
     (priceRange !== null ? 1 : 0) +
     (minRating ? 1 : 0) +
     (inStock ? 1 : 0);
 
-  /*
-   * Reset all filters.
-   */
   const resetFilters = () => {
     setDietary(null);
     setPriceRange(null);
@@ -213,508 +139,598 @@ export default function Shop() {
     setNeed(undefined);
   };
 
-  /*
-   * Categories.
-   */
+  const openSort = () => {
+    if (isDesktop) setDesktopSortOpen(true);
+    else sortSheet.current?.expand();
+  };
+
+  const closeSort = () => {
+    if (isDesktop) setDesktopSortOpen(false);
+    else sortSheet.current?.close();
+  };
+
+  const openFilter = () => {
+    if (isDesktop) setDesktopFilterOpen(true);
+    else filterSheet.current?.expand();
+  };
+
+  const closeFilter = () => {
+    if (isDesktop) setDesktopFilterOpen(false);
+    else filterSheet.current?.close();
+  };
+
   const cats = [
-    {
-      id: "all",
-      slug: "all",
-      name: "All",
-    } as any,
+    { id: "all", slug: "all", name: "All" } as any,
     ...(categories.data || []),
   ];
 
-  /*
-   * Number of skeleton cards.
-   *
-   * We render two complete rows so the loading
-   * screen looks like the actual product grid.
-   */
   const skeletonCount = NUM_COLUMNS * 2;
+  const activeSortLabel = SORTS.find((s) => s.key === sort)?.label;
+
+  const renderSortBody = () => (
+    <>
+      <View style={styles.sheetHead}>
+        <Text style={styles.sheetTitle}>Sort By</Text>
+        {isDesktop && (
+          <Pressable onPress={closeSort} style={styles.closeBtn} hitSlop={8}>
+            <Feather name="x" size={18} color={colors.onSurface} />
+          </Pressable>
+        )}
+      </View>
+
+      {SORTS.map((s) => {
+        const selected = sort === s.key;
+        return (
+          <Pressable
+            key={s.key}
+            style={[styles.sortRow, selected && styles.sortRowActive]}
+            onPress={() => {
+              setSort(s.key);
+              closeSort();
+            }}
+            testID={`sort-${s.key}`}
+          >
+            <Text
+              style={[
+                styles.sortLabel,
+                selected && { color: colors.brand, fontFamily: font.bold },
+              ]}
+            >
+              {s.label}
+            </Text>
+            {selected && <Feather name="check" size={18} color={colors.brand} />}
+          </Pressable>
+        );
+      })}
+    </>
+  );
+
+  const renderFilterBody = () => (
+    <>
+      <View style={styles.sheetHead}>
+        <Text style={styles.sheetTitle}>Filters</Text>
+        {isDesktop && (
+          <Pressable onPress={closeFilter} style={styles.closeBtn} hitSlop={8}>
+            <Feather name="x" size={18} color={colors.onSurface} />
+          </Pressable>
+        )}
+      </View>
+
+      <Text style={styles.filterGroup}>Price</Text>
+      <View style={styles.filterChips}>
+        {PRICE_RANGES.map((p, i) => (
+          <Chip
+            key={p.label}
+            label={p.label}
+            active={priceRange === i}
+            onPress={() => setPriceRange(priceRange === i ? null : i)}
+          />
+        ))}
+      </View>
+
+      <Text style={styles.filterGroup}>Dietary</Text>
+      <View style={styles.filterChips}>
+        {DIETARY.map((d) => (
+          <Chip
+            key={d}
+            label={d}
+            active={dietary === d}
+            onPress={() => setDietary(dietary === d ? null : d)}
+          />
+        ))}
+      </View>
+
+      <Text style={styles.filterGroup}>Other</Text>
+      <View style={styles.filterChips}>
+        <Chip
+          label="4★ & above"
+          active={minRating}
+          onPress={() => setMinRating(!minRating)}
+        />
+        <Chip
+          label="In stock only"
+          active={inStock}
+          onPress={() => setInStock(!inStock)}
+        />
+      </View>
+
+      <View style={styles.sheetActions}>
+        <Button
+          title="Reset"
+          variant="secondary"
+          onPress={resetFilters}
+          style={{ flex: 1 }}
+          testID="filter-reset"
+        />
+        <Button
+          title="Apply"
+          onPress={closeFilter}
+          style={{ flex: 1 }}
+          testID="filter-apply"
+        />
+      </View>
+    </>
+  );
+
+  const renderCategoryList = () => (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={[
+        styles.chipRow,
+        { paddingHorizontal: pagePad },
+      ]}
+      style={isDesktop ? { flex: 1 } : undefined}
+    >
+      {cats.map((c) => (
+        <Chip
+          key={c.slug}
+          label={c.name}
+          active={selectedCat === c.slug}
+          onPress={() => setSelectedCat(c.slug)}
+          testID={`cat-chip-${c.slug}`}
+        />
+      ))}
+    </ScrollView>
+  );
+
+  const renderActionButtons = (mobile?: boolean) => (
+    <View style={mobile ? styles.mobileToolbar : styles.actionGroup}>
+      <Pressable
+        style={[styles.pillBtn, mobile && styles.mobilePillBtn]}
+        onPress={openSort}
+        testID="sort-button"
+      >
+        <Feather name="sliders" size={14} color={colors.onSurface} />
+        <Text style={styles.pillBtnText} numberOfLines={1}>
+          {activeSortLabel}
+        </Text>
+        {isDesktop && (
+          <Feather name="chevron-down" size={14} color={colors.muted} />
+        )}
+      </Pressable>
+
+      <Pressable
+        style={[
+          styles.pillBtn,
+          mobile && styles.mobilePillBtn,
+          activeFilterCount > 0 && styles.pillBtnActive,
+        ]}
+        onPress={openFilter}
+        testID="filter-button"
+      >
+        <Feather
+          name="filter"
+          size={14}
+          color={activeFilterCount > 0 ? colors.brand : colors.onSurface}
+        />
+        <Text
+          style={[
+            styles.pillBtnText,
+            activeFilterCount > 0 && { color: colors.brand },
+          ]}
+        >
+          Filters{activeFilterCount ? ` (${activeFilterCount})` : ""}
+        </Text>
+      </Pressable>
+    </View>
+  );
 
   return (
     <View style={styles.wrap}>
-      {/* =====================================================
-          HEADER
-      ====================================================== */}
-
+      {/* Top Header */}
       <View
         style={[
           styles.header,
-          {
-            paddingTop: insets.top + spacing.sm,
-          },
+          { paddingTop: insets.top + (isDesktop ? spacing.sm : spacing.xs) },
         ]}
       >
-        {/* Header title + search */}
-        <View style={styles.headerRow}>
-          <Text style={styles.title}>Shop SUNSU</Text>
-
-          <Pressable
-            onPress={() => router.push("/search")}
-            hitSlop={8}
-            testID="shop-search"
-          >
-            <Feather name="search" size={22} color={colors.onSurface} />
-          </Pressable>
-        </View>
-
-        {/* Need banner */}
-        {need && (
-          <View style={styles.needBanner}>
-            <Text style={styles.needBannerText}>
-              Filtered by need: {need.replace("-", " ")}
+        <View style={styles.headerInner}>
+          <View style={[styles.headerRow, { paddingHorizontal: pagePad }]}>
+            <Text style={[styles.title, !isDesktop && styles.mobileTitle]}>
+              Shop SUNSU
             </Text>
-
-            <Pressable onPress={() => setNeed(undefined)} hitSlop={8}>
-              <Feather name="x" size={16} color={colors.brand} />
-            </Pressable>
           </View>
-        )}
 
-        {/* Categories */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chipRow}
-        >
-          {cats.map((c) => (
-            <Chip
-              key={c.slug}
-              label={c.name}
-              active={selectedCat === c.slug}
-              onPress={() => setSelectedCat(c.slug)}
-              testID={`cat-chip-${c.slug}`}
-            />
-          ))}
-        </ScrollView>
+          {need && (
+            <View style={[styles.needBanner, { marginHorizontal: pagePad }]}>
+              <Text style={styles.needBannerText}>
+                Filtered by need: {need.replace("-", " ")}
+              </Text>
+              <Pressable onPress={() => setNeed(undefined)} hitSlop={8}>
+                <Feather name="x" size={16} color={colors.brand} />
+              </Pressable>
+            </View>
+          )}
 
-        {/* Sort + Filter */}
-        <View style={styles.toolbar}>
-          <Pressable
-            style={styles.toolBtn}
-            onPress={() => sortSheet.current?.expand()}
-            testID="sort-button"
-          >
-            <Feather name="bar-chart-2" size={16} color={colors.onSurface} />
-
-            <Text style={styles.toolText}>
-              {SORTS.find((s) => s.key === sort)?.label}
-            </Text>
-          </Pressable>
-
-          <Pressable
-            style={styles.toolBtn}
-            onPress={() => filterSheet.current?.expand()}
-            testID="filter-button"
-          >
-            <Feather name="sliders" size={16} color={colors.onSurface} />
-
-            <Text style={styles.toolText}>
-              Filter
-              {activeFilterCount ? ` (${activeFilterCount})` : ""}
-            </Text>
-          </Pressable>
+          {isDesktop ? (
+            <View style={[styles.controlsBar, { paddingRight: pagePad }]}>
+              {renderCategoryList()}
+              {renderActionButtons(false)}
+            </View>
+          ) : (
+            <>
+              {renderCategoryList()}
+              {renderActionButtons(true)}
+            </>
+          )}
         </View>
       </View>
 
-      {/* =====================================================
-          PRODUCT GRID
-      ====================================================== */}
-
-      {loading ? (
-        /*
-         * Loading skeleton grid
-         */
-
-        <FlatList
-          key={`skeleton-grid-${NUM_COLUMNS}`}
-          data={Array.from({
-            length: skeletonCount,
-          })}
-          keyExtractor={(_, index) => `skeleton-${index}`}
-          numColumns={NUM_COLUMNS}
-          columnWrapperStyle={{
-            gap: GAP,
-          }}
-          contentContainerStyle={styles.gridPad}
-          showsVerticalScrollIndicator={false}
-          ListFooterComponent={<Footer />}
-          renderItem={() => (
-            <View
-              style={{
-                width: CARD_W,
-                marginBottom: GAP,
-              }}
-            >
-              <ProductCardSkeleton width={CARD_W} />
-            </View>
-          )}
-        />
-      ) : error ? (
-        /*
-         * Error state
-         */
-        <ScrollView contentContainerStyle={{ flexGrow: 1 }} showsVerticalScrollIndicator={false}>
-          <EmptyState
-            icon="wifi-off"
-            title="Couldn't load products"
-            subtitle={error}
-            ctaTitle="Retry"
-            onPress={load}
-            testID="shop-error"
-          />
-          <Footer />
-        </ScrollView>
-      ) : products.length === 0 ? (
-        /*
-         * Empty state
-         */
-        <ScrollView contentContainerStyle={{ flexGrow: 1 }} showsVerticalScrollIndicator={false}>
-          <EmptyState
-            icon="search"
-            title="No products found"
-            subtitle="Try adjusting your filters."
-            ctaTitle="Clear Filters"
-            onPress={resetFilters}
-            testID="shop-empty"
-          />
-          <Footer />
-        </ScrollView>
-      ) : (
-        /*
-         * ACTUAL PRODUCT GRID
-         *
-         * 5 columns on large desktop
-         * 4 columns on desktop/tablet
-         * 2 columns on smaller screens
-         */
-        <FlatList
-          key={`product-grid-${NUM_COLUMNS}`}
-          data={products}
-          keyExtractor={(p) => p.id}
-          numColumns={NUM_COLUMNS}
-          columnWrapperStyle={{
-            gap: GAP,
-          }}
-          contentContainerStyle={styles.gridPad}
-          showsVerticalScrollIndicator={false}
-          ListFooterComponent={<Footer />}
-          renderItem={({ item }) => (
-            <View
-              style={{
-                width: CARD_W,
-                marginBottom: GAP,
-              }}
-            >
-              <ProductCard product={item} width={CARD_W} />
-            </View>
-          )}
-        />
-      )}
-
-      {/* =====================================================
-          SORT SHEET
-      ====================================================== */}
-
-      <BottomSheet
-        ref={sortSheet}
-        index={-1}
-        snapPoints={[420]}
-        enablePanDownToClose
-        backdropComponent={(p) => (
-          <BottomSheetBackdrop
-            {...p}
-            disappearsOnIndex={-1}
-            appearsOnIndex={0}
-          />
-        )}
-        handleIndicatorStyle={{
-          backgroundColor: colors.borderStrong,
-        }}
-        backgroundStyle={{
-          backgroundColor: colors.card,
-        }}
+      {/* Scrollable Body with Centered Grid + Full-Width Footer */}
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ flexGrow: 1 }}
+        showsVerticalScrollIndicator={false}
       >
-        <BottomSheetView style={styles.sheet}>
-          <Text style={styles.sheetTitle}>Sort By</Text>
-
-          {SORTS.map((s) => (
-            <Pressable
-              key={s.key}
-              style={styles.sortRow}
-              onPress={() => {
-                setSort(s.key);
-                sortSheet.current?.close();
-              }}
-              testID={`sort-${s.key}`}
-            >
-              <Text
-                style={[
-                  styles.sortLabel,
-                  sort === s.key && {
-                    color: colors.brand,
-                    fontFamily: font.bold,
-                  },
-                ]}
-              >
-                {s.label}
-              </Text>
-
-              {sort === s.key && (
-                <Feather name="check" size={18} color={colors.brand} />
+        {loading ? (
+          <View style={styles.container}>
+            <FlatList
+              key={`skeleton-grid-${NUM_COLUMNS}`}
+              data={Array.from({ length: skeletonCount })}
+              keyExtractor={(_, index) => `skeleton-${index}`}
+              numColumns={NUM_COLUMNS}
+              scrollEnabled={false}
+              columnWrapperStyle={{ gap: GAP }}
+              contentContainerStyle={[
+                styles.gridPad,
+                { paddingHorizontal: pagePad },
+              ]}
+              renderItem={() => (
+                <View style={{ width: CARD_W, marginBottom: GAP }}>
+                  <ProductCardSkeleton width={CARD_W} />
+                </View>
               )}
-            </Pressable>
-          ))}
-        </BottomSheetView>
-      </BottomSheet>
-
-      {/* =====================================================
-          FILTER SHEET
-      ====================================================== */}
-
-      <BottomSheet
-        ref={filterSheet}
-        index={-1}
-        snapPoints={[560]}
-        enablePanDownToClose
-        backdropComponent={(p) => (
-          <BottomSheetBackdrop
-            {...p}
-            disappearsOnIndex={-1}
-            appearsOnIndex={0}
-          />
-        )}
-        handleIndicatorStyle={{
-          backgroundColor: colors.borderStrong,
-        }}
-        backgroundStyle={{
-          backgroundColor: colors.card,
-        }}
-      >
-        <BottomSheetView style={styles.sheet}>
-          <Text style={styles.sheetTitle}>Filters</Text>
-
-          {/* Price */}
-          <Text style={styles.filterGroup}>Price</Text>
-
-          <View style={styles.filterChips}>
-            {PRICE_RANGES.map((p, i) => (
-              <Chip
-                key={p.label}
-                label={p.label}
-                active={priceRange === i}
-                onPress={() => setPriceRange(priceRange === i ? null : i)}
-              />
-            ))}
-          </View>
-
-          {/* Dietary */}
-          <Text style={styles.filterGroup}>Dietary</Text>
-
-          <View style={styles.filterChips}>
-            {DIETARY.map((d) => (
-              <Chip
-                key={d}
-                label={d}
-                active={dietary === d}
-                onPress={() => setDietary(dietary === d ? null : d)}
-              />
-            ))}
-          </View>
-
-          {/* Other */}
-          <Text style={styles.filterGroup}>Other</Text>
-
-          <View style={styles.filterChips}>
-            <Chip
-              label="4★ & above"
-              active={minRating}
-              onPress={() => setMinRating(!minRating)}
-            />
-
-            <Chip
-              label="In stock only"
-              active={inStock}
-              onPress={() => setInStock(!inStock)}
             />
           </View>
-
-          {/* Actions */}
-          <View style={styles.sheetActions}>
-            <Button
-              title="Reset"
-              variant="secondary"
+        ) : error ? (
+          <View style={[styles.container, { flex: 1 }]}>
+            <EmptyState
+              icon="wifi-off"
+              title="Couldn't load products"
+              subtitle={error}
+              ctaTitle="Retry"
+              onPress={load}
+              testID="shop-error"
+            />
+          </View>
+        ) : products.length === 0 ? (
+          <View style={[styles.container, { flex: 1 }]}>
+            <EmptyState
+              icon="search"
+              title="No products found"
+              subtitle="Try adjusting your filters."
+              ctaTitle="Clear Filters"
               onPress={resetFilters}
-              style={{
-                flex: 1,
-              }}
-              testID="filter-reset"
-            />
-
-            <Button
-              title="Apply"
-              onPress={() => filterSheet.current?.close()}
-              style={{
-                flex: 1,
-              }}
-              testID="filter-apply"
+              testID="shop-empty"
             />
           </View>
-        </BottomSheetView>
-      </BottomSheet>
+        ) : (
+          <View style={styles.container}>
+            <FlatList
+              key={`product-grid-${NUM_COLUMNS}`}
+              data={products}
+              keyExtractor={(p) => p.id}
+              numColumns={NUM_COLUMNS}
+              scrollEnabled={false}
+              columnWrapperStyle={{ gap: GAP }}
+              contentContainerStyle={[
+                styles.gridPad,
+                { paddingHorizontal: pagePad },
+              ]}
+              renderItem={({ item }) => (
+                <View
+                  style={[
+                    styles.cardFrame,
+                    { width: CARD_W, marginBottom: GAP },
+                  ]}
+                >
+                  <ProductCard product={item} width={CARD_W} />
+                </View>
+              )}
+            />
+          </View>
+        )}
+
+        <View
+          style={[
+            styles.fullFooterWrap,
+            {
+              paddingHorizontal: isDesktop ? spacing.lg : spacing.xs,
+              paddingBottom: isDesktop ? spacing.xl : Math.max(insets.bottom, 20),
+            },
+          ]}
+        >
+          <Footer />
+        </View>
+      </ScrollView>
+
+      {/* Desktop Sort & Filter Modals */}
+      <Modal
+        visible={isDesktop && desktopSortOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={closeSort}
+      >
+        <Pressable style={styles.modalBackdrop} onPress={closeSort}>
+          <Pressable
+            style={styles.modalCard}
+            onPress={(e) => e.stopPropagation()}
+          >
+            {renderSortBody()}
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      <Modal
+        visible={isDesktop && desktopFilterOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={closeFilter}
+      >
+        <Pressable style={styles.modalBackdrop} onPress={closeFilter}>
+          <Pressable
+            style={styles.modalCard}
+            onPress={(e) => e.stopPropagation()}
+          >
+            {renderFilterBody()}
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* Mobile Sort & Filter Bottom Sheets */}
+      {!isDesktop && (
+        <>
+          <BottomSheet
+            ref={sortSheet}
+            index={-1}
+            snapPoints={[420]}
+            enablePanDownToClose
+            backdropComponent={(p) => (
+              <BottomSheetBackdrop
+                {...p}
+                disappearsOnIndex={-1}
+                appearsOnIndex={0}
+              />
+            )}
+            handleIndicatorStyle={{ backgroundColor: colors.borderStrong }}
+            backgroundStyle={{ backgroundColor: "#FFFFFF" }}
+          >
+            <BottomSheetView style={styles.sheet}>
+              {renderSortBody()}
+            </BottomSheetView>
+          </BottomSheet>
+
+          <BottomSheet
+            ref={filterSheet}
+            index={-1}
+            snapPoints={[560]}
+            enablePanDownToClose
+            backdropComponent={(p) => (
+              <BottomSheetBackdrop
+                {...p}
+                disappearsOnIndex={-1}
+                appearsOnIndex={0}
+              />
+            )}
+            handleIndicatorStyle={{ backgroundColor: colors.borderStrong }}
+            backgroundStyle={{ backgroundColor: "#FFFFFF" }}
+          >
+            <BottomSheetView style={styles.sheet}>
+              {renderFilterBody()}
+            </BottomSheetView>
+          </BottomSheet>
+        </>
+      )}
     </View>
   );
 }
 
-/* =========================================================
-   STYLES
-========================================================= */
-
 const styles = StyleSheet.create({
   wrap: {
     flex: 1,
-    backgroundColor: colors.surface,
+    backgroundColor: "#F3F4F6",
   },
-
   header: {
-    backgroundColor: colors.surface,
-    paddingBottom: spacing.sm,
+    backgroundColor: "#FFFFFF",
+    paddingBottom: spacing.md,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
   },
-
+  headerInner: {
+    width: "100%",
+    maxWidth: MAX_CONTENT_W,
+    alignSelf: "center",
+  },
   headerRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.md,
+    paddingBottom: spacing.xs + 2,
   },
-
   title: {
     fontFamily: font.extrabold,
     fontSize: fontSize["2xl"],
     color: colors.onSurface,
   },
-
+  mobileTitle: {
+    fontSize: fontSize.xl,
+  },
   needBanner: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginHorizontal: spacing.lg,
     marginBottom: spacing.sm,
     backgroundColor: colors.brandSoft,
     borderRadius: radius.sm,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
   },
-
   needBannerText: {
     fontFamily: font.semibold,
     fontSize: fontSize.sm,
     color: colors.brand,
     textTransform: "capitalize",
   },
-
+  controlsBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.md,
+    marginTop: spacing.xs,
+  },
   chipRow: {
-    paddingHorizontal: spacing.lg,
     gap: spacing.sm,
     paddingVertical: spacing.xs,
+    alignItems: "center",
   },
-
-  toolbar: {
+  actionGroup: {
     flexDirection: "row",
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
+    alignItems: "center",
+    gap: spacing.xs + 2,
+  },
+  mobileToolbar: {
+    flexDirection: "row",
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
     marginTop: spacing.sm,
   },
-
-  toolBtn: {
-    flex: 1,
+  pillBtn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: spacing.sm,
-    backgroundColor: colors.card,
+    gap: 6,
+    backgroundColor: "#FFFFFF",
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.sm,
-    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    height: 36,
   },
-
-  toolText: {
+  mobilePillBtn: {
+    flex: 1,
+    height: 38,
+  },
+  pillBtnActive: {
+    borderColor: colors.brand,
+    backgroundColor: colors.brandSoft,
+  },
+  pillBtnText: {
     fontFamily: font.semibold,
-    fontSize: fontSize.sm,
+    fontSize: fontSize.xs,
     color: colors.onSurface,
   },
-
-  /*
-   * Product grid padding.
-   */
+  container: {
+    width: "100%",
+    maxWidth: MAX_CONTENT_W,
+    alignSelf: "center",
+  },
   gridPad: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.xxxl,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.xl,
   },
-
-  /*
-   * IMPORTANT:
-   *
-   * Do NOT use justifyContent: 'space-between'
-   * here.
-   *
-   * FlatList already calculates the columns,
-   * and columnWrapperStyle gap controls the spacing.
-   */
-  gridRow: {
+  fullFooterWrap: {
+    width: "100%",
+    marginTop: spacing.xxl,
+  },
+  cardFrame: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: radius.md,
+    ...shadow.soft,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(15, 23, 42, 0.48)",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: spacing.lg,
+  },
+  modalCard: {
+    width: "100%",
+    maxWidth: 460,
+    backgroundColor: "#FFFFFF",
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.xl,
+    ...shadow.float,
+  },
+  sheetHead: {
     flexDirection: "row",
-    flexWrap: "wrap",
-    gap: spacing.md,
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: spacing.md,
   },
-
+  closeBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: "#F3F4F6",
+    alignItems: "center",
+    justifyContent: "center",
+  },
   sheet: {
     padding: spacing.lg,
     paddingBottom: spacing.xxl,
   },
-
   sheetTitle: {
     fontFamily: font.bold,
     fontSize: fontSize.xl,
     color: colors.onSurface,
-    marginBottom: spacing.md,
   },
-
   sortRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     paddingVertical: spacing.md,
+    paddingHorizontal: spacing.xs,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.divider,
   },
-
+  sortRowActive: {
+    backgroundColor: colors.brandSoft,
+    borderRadius: radius.sm,
+    paddingHorizontal: spacing.sm,
+    borderBottomWidth: 0,
+    marginVertical: 2,
+  },
   sortLabel: {
     fontFamily: font.medium,
-    fontSize: fontSize.lg,
+    fontSize: fontSize.base,
     color: colors.onSurface,
   },
-
   filterGroup: {
     fontFamily: font.bold,
-    fontSize: fontSize.base,
+    fontSize: fontSize.sm,
     color: colors.onSurfaceMuted,
     marginTop: spacing.lg,
     marginBottom: spacing.sm,
   },
-
   filterChips: {
     flexDirection: "row",
     flexWrap: "wrap",
     gap: spacing.sm,
   },
-
   sheetActions: {
     flexDirection: "row",
     gap: spacing.md,

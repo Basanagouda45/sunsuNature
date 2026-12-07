@@ -17,7 +17,6 @@ P = "https://sunsunature-3.onrender.com/assets"
 
 CATEGORIES = [
     {"slug": "fruit-powders", "name": "Fruit Powders", "image": f"{P}/berry-14.png", "accent": "#E65100", "sort_order": 1},
-    {"slug": "vegetable-powders", "name": "Vegetable Powders", "image": f"{P}/dig-11.png", "accent": "#15803D", "sort_order": 2},
     {"slug": "wellness-blends", "name": "Wellness Blends", "image": f"{P}/bery.png", "accent": "#B45309", "sort_order": 3},
     {"slug": "energy-mixes", "name": "Energy Mixes", "image": f"{P}/choc.png", "accent": "#C2410C", "sort_order": 4},
     {"slug": "immunity", "name": "Immunity", "image": f"{P}/dig.png", "accent": "#CA8A04", "sort_order": 5},
@@ -47,7 +46,7 @@ SETTINGS = {
         "currency": "INR",
         "free_shipping_threshold": 999,
         "shipping_charge": 49,
-        "support_email": "care@sunsu.in",
+        "support_email": "sunsuofficial@sunsuofficial.com",
         "support_phone": "+91 90000 00000",
         "whatsapp": "+919000000000",
         "instagram": "https://instagram.com/sunsu",

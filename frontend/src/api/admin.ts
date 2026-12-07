@@ -1,6 +1,7 @@
 // Separate API client for the admin portal — uses its own bearer token so it
 // never collides with the customer session token.
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL || 'https://sunsunature-3.onrender.com';
+//  const BACKEND_URL = "http://localhost:8000"
 const BASE = `${BACKEND_URL}/api`;
 
 let adminToken: string | null = null;
@@ -9,7 +10,7 @@ export const setAdminToken = (t: string | null) => {
 };
 
 export class AdminApiError extends Error {
-  status: number;n                               
+  status: number;                             
   constructor(status: number, message: string) {
     super(message);
     this.status = status;

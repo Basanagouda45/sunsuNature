@@ -26,12 +26,7 @@ function WebHeader() {
       <View style={styles.webHeaderInner}>
         {/* Left Section */}
         <View style={styles.webLeftSection}>
-          <Pressable
-            style={styles.menuButton}
-            onPress={() => router.push('/(tabs)/categories')}
-          >
-            <Feather name="menu" size={22} color={colors.onSurface} />
-          </Pressable>
+        
 
           <Pressable style={styles.logoWrap} onPress={() => router.push('/(tabs)')}>
             <SunLogo size={24} />
@@ -40,7 +35,7 @@ function WebHeader() {
 
         {/* Search */}
         <View style={styles.webSearchContainer}>
-          <Pressable
+          {/* <Pressable
             style={styles.categoriesSelector}
             onPress={() => router.push('/(tabs)/categories')}
           >
@@ -48,7 +43,7 @@ function WebHeader() {
             <Text style={styles.categoriesSelectorText}>All Categories</Text>
           </Pressable>
 
-          <View style={styles.searchDivider} />
+          <View style={styles.searchDivider} /> */}
 
           <View style={styles.webSearchInputWrap}>
             <TextInput
@@ -129,12 +124,7 @@ function MobileHeader() {
         <View style={styles.mobileNavRow}>
           {/* Left */}
           <View style={styles.mobileLeftGroup}>
-            <Pressable
-              style={styles.mobileIconBtn}
-              onPress={() => router.push('/(tabs)/categories')}
-            >
-              <Feather name="menu" size={22} color={colors.onSurface} />
-            </Pressable>
+         
 
             <Pressable style={styles.logoWrap} onPress={() => router.push('/(tabs)')}>
               <SunLogo size={22} />

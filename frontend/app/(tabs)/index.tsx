@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   View,
-  Text,
   StyleSheet,
   ScrollView,
   Pressable,
@@ -77,6 +76,7 @@ export default function Home() {
   const { width } = useWindowDimensions();
 
   const isMobile = width < 768;
+  const alignedPad = isMobile ? spacing.xs : spacing.lg;
 
   // Use tall portrait height on mobile (similar to 4:5 e-commerce banners in Image 1)
   const heroHeight = isMobile ? Math.round(width * 1.25) : 580;
@@ -120,9 +120,10 @@ export default function Home() {
     } catch (e) {
       console.error(e);
     } finally {
-      setRefreshing(false); // Hides the spinner when done
+      setRefreshing(false);
     }
   }, [categories, best, fresh]);
+
   const filteredCategories = (categories.data || []).filter((c) => {
     const name = c.name.toLowerCase();
     const slug = c.slug.toLowerCase();
@@ -138,7 +139,9 @@ export default function Home() {
     <View style={styles.wrap}>
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: spacing.xxxl }}
+        contentContainerStyle={{
+          paddingBottom: Math.max(insets.bottom, spacing.md),
+        }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -168,7 +171,6 @@ export default function Home() {
                 onPress={() => router.push("/(tabs)/shop")}
                 testID="hero-banner"
               >
-                {/* Edge-to-edge uncropped banner image */}
                 <Image
                   source={item.image}
                   style={styles.heroImage}
@@ -199,101 +201,42 @@ export default function Home() {
             ))}
           </View>
         </View>
+
+        {/* White Feature Overview Band */}
         <View
-          style={{
-            width: "100%",
-            alignItems: "center",
-            height: 150,
-            marginTop: -20,
-          }}
+          style={[
+            styles.overviewWrap,
+            { height: isMobile ? 190 : 250 },
+          ]}
         >
           <Image
             source={isMobile ? Overview : Overview1}
             style={{
               width: "100%",
-              height: isMobile ? 180 : 260, // adjust height (e.g., 80 to 110) until it fits tightly
-              maxWidth: "90%",
-              marginTop:isMobile ? 10 : -20,
-            
+              height: isMobile ? 160 : 420,
+          
             }}
-            resizeMode="contain"
+            contentFit="contain"
           />
-        </View>
-
-        {/* Responsive Shop by Category */}
-        <View style={{ marginTop: spacing.sxl }}>
-          <SectionHeader
-            title="Shop by Category"
-            actionLabel="See all"
-            onAction={() => router.push("/(tabs)/categories")}
-          />
-
-          <View
-            style={[ 
-              styles.categoryContainer,
-              isMobile && { paddingHorizontal: spacing.md },
-              !isMobile && styles.webCategoryGrid,
-            ]}
-          >
-            {filteredCategories.map((c) => (
-              <Pressable
-                key={c.id}
-                style={[
-                  isMobile ? styles.mobileBannerCard : styles.webBannerCard,
-                  !isMobile && { width: webCardWidth },
-                ]}
-                onPress={() => router.push(`/(tabs)/shop?category=${c.slug}`)}
-                testID={`category-${c.slug}`}
-              >
-                <Image
-                  source={{ uri: c.image }}
-                  style={StyleSheet.absoluteFillObject}
-                  contentFit="cover"
-                  transition={200}
-                />
-                <LinearGradient
-                  colors={
-                    isMobile
-                      ? ["rgba(0,0,0,0.1)", "rgba(0,0,0,0.7)"]
-                      : ["rgba(0,0,0,0.05)", "rgba(0,0,0,0.65)"]
-                  }
-                  style={StyleSheet.absoluteFillObject}
-                />
-
-                <View
-                  style={isMobile ? styles.mobileContent : styles.webContent}
-                >
-                  <Text
-                    style={isMobile ? styles.mobileTitle : styles.webTitle}
-                    numberOfLines={isMobile ? 1 : 2}
-                  >
-                    {c.name}
-                  </Text>
-
-                  {isMobile ? (
-                    <View style={styles.mobileCta}>
-                      <Text style={styles.mobileCtaText}>Shop now</Text>
-                      <View style={styles.greenArrowCircle}>
-                        <Feather name="arrow-right" size={10} color="#FFFFFF" />
-                      </View>
-                    </View>
-                  ) : (
-                    <View style={styles.webCta}>
-                      <Text style={styles.webCtaText}>Shop Now</Text>
-                      <Feather name="arrow-right" size={12} color="#FFFFFF" />
-                    </View>
-                  )}
-                </View>
-              </Pressable>
-            ))}
-          </View>
         </View>
 
         {/* Home Page Shop Section */}
-        <HomePageShop />
+        <View style={styles.shopSectionWrap}>
+          <HomePageShop />
+        </View>
 
-        {/* Footer Component */}
-        <Footer />
+        {/* Footer Component aligned with About SUNSU */}
+        <View
+          style={[
+            styles.footerWrap,
+            {
+              paddingHorizontal: alignedPad,
+              paddingBottom: Math.max(insets.bottom, spacing.md),
+            },
+          ]}
+        >
+          <Footer />
+        </View>
       </ScrollView>
     </View>
   );
@@ -302,7 +245,7 @@ export default function Home() {
 const styles = StyleSheet.create({
   wrap: {
     flex: 1,
-    backgroundColor: colors.surface,
+    backgroundColor: "#FFFFFF",
     paddingTop: spacing.xs,
   },
   heroWrap: {
@@ -321,8 +264,26 @@ const styles = StyleSheet.create({
     height: "100%",
     pointerEvents: "none",
   },
+  overviewWrap: {
+    width: "100%",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#FFFFFF",
+    padding: 0,
+    zIndex: 2,
+  },
+  shopSectionWrap: {
+    width: "100%",
+    backgroundColor: "#F3F4F6",
+    zIndex: 1,
+  },
+  footerWrap: {
+    width: "100%",
+    paddingTop: spacing.xs,
+    backgroundColor: "#F3F4F6",
+  },
 
-  // Bottom Dots Indicator (like in Image 1)
+  // Bottom Dots Indicator
   dotsContainer: {
     position: "absolute",
     bottom: 12,
@@ -355,7 +316,7 @@ const styles = StyleSheet.create({
   webCategoryGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
-    backgroundColor: "#F8F9FA",
+    backgroundColor: "#F3F4F6",
     padding: 16,
   },
 
