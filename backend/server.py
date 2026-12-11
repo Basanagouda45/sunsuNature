@@ -636,9 +636,9 @@ def get_env_str(key: str) -> str:
     return (os.getenv(key) or "").strip()
 
 
- MSG91_AUTH_KEY = os.getenv("MSG91_AUTH_KEY", "585273A1zbRgDQ6ae183e0P1").strip()
- MSG91_WIDGET_ID = os.getenv("MSG91_WIDGET_ID", "366a42666836363231353930").strip()
- MSG91_TOKEN_AUTH = os.getenv("MSG91_TOKEN_AUTH", "58573Tb4WhqmiO6ae192dfp1").strip()
+MSG91_AUTH_KEY = get_env_str("MSG91_AUTH_KEY")
+MSG91_WIDGET_ID = get_env_str("MSG91_WIDGET_ID")
+MSG91_TOKEN_AUTH = get_env_str("MSG91_TOKEN_AUTH")
 
 MSG91_SEND_OTP_URL = "https://api.msg91.com/api/v5/widget/sendOtp"
 MSG91_VERIFY_OTP_URL = "https://api.msg91.com/api/v5/widget/verifyOtp"
