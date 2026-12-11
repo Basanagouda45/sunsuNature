@@ -280,6 +280,7 @@
 #     import uvicorn
 
 #     uvicorn.run("server:app", host="0.0.0.0", port=8000, reload=True)
+
 import logging
 import os
 import re
@@ -312,10 +313,9 @@ logging.basicConfig(
 )
 logger = logging.getLogger("sunsu")
 
-# Move these to Render Environment Variables and rotate the exposed keys
 DEFAULT_MSG91_AUTH_KEY = "585273A1zbRgDQ6ae183e0P1"
 DEFAULT_MSG91_WIDGET_ID = "366a42666836363231353930"
-DEFAULT_MSG91_TOKEN_AUTH = ""
+DEFAULT_MSG91_TOKEN_AUTH = "58573Tb4WhqmiO6ae192dfp1"
 
 
 def get_env_or_default(key: str, default: str) -> str:
@@ -382,84 +382,36 @@ def serialize_user(doc: dict) -> dict:
     }
 
 
-def parse_json_safe(resp: httpx.Response) -> dict:
-    try:
-        return resp.json() if resp.content else {}
-    except ValueError:
-        return {"message": resp.text}
-
-
-def is_msg91_auth_failure(status_code: int, data: dict) -> bool:
-    msg = str(data.get("message") or "").strip()
-    code = str(data.get("code") or "").strip()
-    return status_code == 401 or msg == "AuthenticationFailure" or code == "201"
-
-
-async def call_msg91_widget(url: str, extra_body: dict) -> tuple[int, dict]:
+def build_msg91_request(extra_body: dict) -> tuple[dict, dict]:
     if not MSG91_WIDGET_ID or (not MSG91_AUTH_KEY and not MSG91_TOKEN_AUTH):
         raise HTTPException(
             status_code=500,
             detail="MSG91 credentials are not configured on the server.",
         )
 
-    # Prefer authkey header on backend servers; fall back to tokenAuth in body if configured
-    strategies: list[tuple[str, dict, dict]] = []
-    if MSG91_AUTH_KEY:
-        strategies.append(
-            (
-                "authkey",
-                {
-                    "authkey": MSG91_AUTH_KEY,
-                    "content-type": "application/json",
-                    "accept": "application/json",
-                },
-                {"widgetId": MSG91_WIDGET_ID, **extra_body},
-            )
-        )
+    headers = {
+        "content-type": "application/json",
+        "accept": "application/json",
+    }
+    body: dict = {
+        "widgetId": MSG91_WIDGET_ID,
+        **extra_body,
+    }
+
+    # Prefer tokenAuth in body for widget v5 when available, or authkey header as fallback
     if MSG91_TOKEN_AUTH:
-        strategies.append(
-            (
-                "tokenAuth",
-                {
-                    "content-type": "application/json",
-                    "accept": "application/json",
-                },
-                {
-                    "widgetId": MSG91_WIDGET_ID,
-                    "tokenAuth": MSG91_TOKEN_AUTH,
-                    **extra_body,
-                },
-            )
-        )
+        body["tokenAuth"] = MSG91_TOKEN_AUTH
+    elif MSG91_AUTH_KEY:
+        headers["authkey"] = MSG91_AUTH_KEY
 
-    last_status = 502
-    last_data: dict = {}
+    return headers, body
 
-    async with httpx.AsyncClient(timeout=15.0) as http_client:
-        for idx, (mode, headers, json_body) in enumerate(strategies):
-            try:
-                resp = await http_client.post(
-                    url,
-                    headers=headers,
-                    json=json_body,
-                )
-            except httpx.RequestError as exc:
-                logger.error(f"MSG91 {url} ({mode}) network error: {exc}")
-                raise HTTPException(status_code=502, detail="Unable to reach OTP service.")
 
-            data = parse_json_safe(resp)
-            logger.info(f"MSG91 {url} mode={mode} status={resp.status_code} response={data}")
-
-            last_status = resp.status_code
-            last_data = data
-
-            if is_msg91_auth_failure(resp.status_code, data) and idx < len(strategies) - 1:
-                logger.warning(f"MSG91 auth failed with {mode}; trying fallback auth method.")
-                continue
-
-            return resp.status_code, data
-
-    return last_status, last_data
+def parse_json_safe(resp: httpx.Response) -> dict:
+    try:
+        return resp.json() if resp.content else {}
+    except ValueError:
+        return {"message": resp.text}
 
 
 def extract_req_id(data: dict) -> Optional[str]:
@@ -523,21 +475,23 @@ async def send_otp(payload: WidgetSendOtpInput):
     if user_doc and not user_doc.get("is_active", True):
         raise HTTPException(status_code=403, detail="Account disabled.")
 
-    status_code, data = await call_msg91_widget(
-        MSG91_SEND_OTP_URL,
-        {"identifier": intl_phone},
-    )
+    headers, json_body = build_msg91_request({"identifier": intl_phone})
 
-    if is_msg91_auth_failure(status_code, data):
-        raise HTTPException(
-            status_code=502,
-            detail=(
-                "MSG91 AuthenticationFailure: check MSG91_AUTH_KEY / MSG91_TOKEN_AUTH "
-                "and disable IP Security for your authkey in the MSG91 dashboard."
-            ),
-        )
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as http_client:
+            resp = await http_client.post(
+                MSG91_SEND_OTP_URL,
+                headers=headers,
+                json=json_body,
+            )
+    except httpx.RequestError as exc:
+        logger.error(f"MSG91 sendOtp network error: {exc}")
+        raise HTTPException(status_code=502, detail="Unable to reach OTP service.")
 
-    if status_code >= 400 or data.get("type") == "error":
+    data = parse_json_safe(resp)
+    logger.info(f"MSG91 sendOtp status={resp.status_code} response={data}")
+
+    if resp.status_code >= 400 or data.get("type") == "error":
         detail_msg = (
             data.get("message")
             or data.get("errors")
@@ -570,24 +524,28 @@ async def verify_otp_login(payload: WidgetVerifyOtpInput):
     if not otp_clean or not req_id_clean:
         raise HTTPException(status_code=400, detail="req_id and OTP are required.")
 
-    status_code, data = await call_msg91_widget(
-        MSG91_VERIFY_OTP_URL,
+    headers, json_body = build_msg91_request(
         {
             "reqId": req_id_clean,
             "otp": otp_clean,
-        },
+        }
     )
 
-    if is_msg91_auth_failure(status_code, data):
-        raise HTTPException(
-            status_code=502,
-            detail=(
-                "MSG91 AuthenticationFailure: check MSG91_AUTH_KEY / MSG91_TOKEN_AUTH "
-                "and disable IP Security for your authkey in the MSG91 dashboard."
-            ),
-        )
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as http_client:
+            resp = await http_client.post(
+                MSG91_VERIFY_OTP_URL,
+                headers=headers,
+                json=json_body,
+            )
+    except httpx.RequestError as exc:
+        logger.error(f"MSG91 verifyOtp network error: {exc}")
+        raise HTTPException(status_code=502, detail="Unable to reach OTP service.")
 
-    if status_code >= 400 or data.get("type") == "error":
+    data = parse_json_safe(resp)
+    logger.info(f"MSG91 verifyOtp status={resp.status_code} response={data}")
+
+    if resp.status_code >= 400 or data.get("type") == "error":
         raise HTTPException(
             status_code=401,
             detail=data.get("message") or "Invalid or expired OTP.",

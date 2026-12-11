@@ -92,7 +92,7 @@ export default function Support() {
       <ScrollView
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingBottom: insets.bottom + spacing.xxl },
+          { paddingBottom: insets.bottom + spacing.xl },
         ]}
         showsVerticalScrollIndicator={false}
       >
@@ -340,6 +340,6 @@ const styles = StyleSheet.create({
   },
   brandFooter: {
     marginTop: spacing.xxl,
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.md,
   },
 });

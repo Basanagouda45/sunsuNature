@@ -26,8 +26,6 @@ function WebHeader() {
       <View style={styles.webHeaderInner}>
         {/* Left Section */}
         <View style={styles.webLeftSection}>
-        
-
           <Pressable style={styles.logoWrap} onPress={() => router.push('/(tabs)')}>
             <SunLogo size={24} />
           </Pressable>
@@ -35,16 +33,6 @@ function WebHeader() {
 
         {/* Search */}
         <View style={styles.webSearchContainer}>
-          {/* <Pressable
-            style={styles.categoriesSelector}
-            onPress={() => router.push('/(tabs)/categories')}
-          >
-            <Feather name="grid" size={16} color={colors.onSurface} />
-            <Text style={styles.categoriesSelectorText}>All Categories</Text>
-          </Pressable>
-
-          <View style={styles.searchDivider} /> */}
-
           <View style={styles.webSearchInputWrap}>
             <TextInput
               style={styles.webSearchInput}
@@ -124,8 +112,6 @@ function MobileHeader() {
         <View style={styles.mobileNavRow}>
           {/* Left */}
           <View style={styles.mobileLeftGroup}>
-         
-
             <Pressable style={styles.logoWrap} onPress={() => router.push('/(tabs)')}>
               <SunLogo size={22} />
             </Pressable>
@@ -168,18 +154,6 @@ function MobileHeader() {
 
         {/* Mobile Search */}
         <View style={styles.mobileSearchContainer}>
-          <Pressable
-            style={styles.mobileCategorySelector}
-            onPress={() => router.push('/(tabs)/categories')}
-          >
-            <Feather name="grid" size={16} color={colors.onSurface} />
-            <Text style={styles.mobileCategoryText} numberOfLines={1}>
-              All C...
-            </Text>
-          </Pressable>
-
-          <View style={styles.mobileSearchDivider} />
-
           <View style={styles.mobileSearchInputWrap}>
             <TextInput
               style={styles.mobileSearchInput}
@@ -389,23 +363,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     height: 44,
     paddingHorizontal: spacing.sm,
-  },
-  mobileCategorySelector: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingRight: spacing.xs,
-  },
-  mobileCategoryText: {
-    fontFamily: font.medium,
-    fontSize: fontSize.sm,
-    color: colors.onSurface,
-  },
-  mobileSearchDivider: {
-    width: 1,
-    height: '60%',
-    backgroundColor: colors.border,
-    marginHorizontal: spacing.xs,
   },
   mobileSearchInputWrap: {
     flex: 1,

@@ -5,15 +5,12 @@ import {
   ScrollView,
   Pressable,
   RefreshControl,
+  Platform,
   useWindowDimensions,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
 } from "react-native";
 import { Image } from "expo-image";
-import { LinearGradient } from "expo-linear-gradient";
-import {
-  Carousel,
-  type ICarouselInstance,
-} from "react-native-reanimated-carousel";
-import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { colors, font, fontSize, radius, spacing } from "@/src/theme";
@@ -21,7 +18,6 @@ import { useFetch } from "@/src/hooks/useFetch";
 import { useAuth } from "@/src/context/AuthContext";
 import { useLocation } from "@/src/context/LocationContext";
 import { Category, Product } from "@/src/types";
-import { SectionHeader } from "@/src/components/SectionHeader";
 import HomePageShop from "./homePageShope";
 import Footer from "./footer";
 import Overview from "../../assets/images/image_mobile.png";
@@ -47,7 +43,6 @@ import Image14 from "../../assets/images/bery.png";
 
 const HORIZONTAL_PADDING = spacing.lg;
 const CARD_GAP = spacing.md;
-const FEATURED_CARD_WIDTH = 260;
 
 // Web hero banners
 const WEB_BANNERS = [
@@ -78,9 +73,8 @@ export default function Home() {
   const isMobile = width < 768;
   const alignedPad = isMobile ? spacing.xs : spacing.lg;
 
-  // Use tall portrait height on mobile (similar to 4:5 e-commerce banners in Image 1)
+  // Use tall portrait height on mobile
   const heroHeight = isMobile ? Math.round(width * 1.25) : 580;
-  const webCardWidth = (width - HORIZONTAL_PADDING * 2 - CARD_GAP) / 2;
 
   // Select banner images according to device
   const heroBanners = isMobile ? MOBILE_BANNERS : WEB_BANNERS;
@@ -90,20 +84,69 @@ export default function Home() {
   const { user } = useAuth();
   const { location } = useLocation();
 
-  // Carousel refs and state
-  const heroCarouselRef = useRef<ICarouselInstance>(null);
+  // Horizontal ScrollView refs & state for hero slider
+  const heroScrollRef = useRef<ScrollView>(null);
   const [activeHeroIndex, setActiveHeroIndex] = useState(0);
+  const activeIndexRef = useRef(0);
+  const isDraggingHeroRef = useRef(false);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  const scrollToHeroIndex = useCallback(
+    (index: number, animated = true) => {
+      if (!width || heroBanners.length === 0) return;
+      const safeIndex =
+        ((index % heroBanners.length) + heroBanners.length) % heroBanners.length;
+      activeIndexRef.current = safeIndex;
+      setActiveHeroIndex(safeIndex);
+      heroScrollRef.current?.scrollTo({
+        x: safeIndex * width,
+        y: 0,
+        animated,
+      });
+    },
+    [width, heroBanners.length],
+  );
+
+  // Keep current slide aligned when viewport width changes (e.g., rotation/resize)
+  useEffect(() => {
+    if (width > 0) {
+      heroScrollRef.current?.scrollTo({
+        x: activeIndexRef.current * width,
+        y: 0,
+        animated: false,
+      });
+    }
+  }, [width]);
 
   // Auto-Slide Loop Effect
   useEffect(() => {
     const heroTimer = setInterval(() => {
-      heroCarouselRef.current?.next();
+      if (isDraggingHeroRef.current) return;
+      const nextIndex = (activeIndexRef.current + 1) % heroBanners.length;
+      scrollToHeroIndex(nextIndex, true);
     }, 6000);
 
     return () => {
       clearInterval(heroTimer);
     };
-  }, []);
+  }, [heroBanners.length, scrollToHeroIndex]);
+
+  const handleHeroScroll = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      if (!width) return;
+      const offsetX = e.nativeEvent.contentOffset.x;
+      const nextIndex = Math.round(offsetX / width);
+      if (
+        nextIndex >= 0 &&
+        nextIndex < heroBanners.length &&
+        nextIndex !== activeIndexRef.current
+      ) {
+        activeIndexRef.current = nextIndex;
+        setActiveHeroIndex(nextIndex);
+      }
+    },
+    [width, heroBanners.length],
+  );
 
   const categories = useFetch<Category[]>("/categories");
   const best = useFetch<{ products: Product[] }>(
@@ -138,61 +181,117 @@ export default function Home() {
   return (
     <View style={styles.wrap}>
       <ScrollView
+        style={styles.scrollView}
+        nestedScrollEnabled={true}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        scrollEventThrottle={16}
         contentContainerStyle={{
-          paddingBottom: Math.max(insets.bottom, spacing.md),
+          flexGrow: 1,
+          // paddingBottom: Math.max(insets.bottom, spacing.md),
         }}
         refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor={colors.brand}
-          />
+          Platform.OS !== "web" ? (
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor={colors.brand}
+            />
+          ) : undefined
         }
       >
-        {/* Full-Width Automatic Hero Slideshow */}
+        {/* Full-Width Automatic & Swipeable Hero Slideshow */}
         <View style={[styles.heroWrap, { height: heroHeight }]}>
-          <Carousel
-            ref={heroCarouselRef}
-            width={width}
-            height={heroHeight}
-            loop={true}
-            enabled={true}
-            pagingEnabled={true}
-            snapEnabled={true}
-            scrollAnimationDuration={650}
-            data={heroBanners}
-            onSnapToItem={(index) => setActiveHeroIndex(index)}
-            style={{ width: width, height: heroHeight }}
-            panGestureHandlerProps={{ activeOffsetX: [-10, 10] }}
-            renderItem={({ item }) => (
+          <ScrollView
+            ref={heroScrollRef}
+            horizontal
+            pagingEnabled
+            nestedScrollEnabled={true}
+            directionalLockEnabled={true}
+            showsHorizontalScrollIndicator={false}
+            decelerationRate="fast"
+            bounces={false}
+            scrollEventThrottle={16}
+            onScroll={handleHeroScroll}
+            onScrollBeginDrag={() => {
+              isDraggingHeroRef.current = true;
+            }}
+            onScrollEndDrag={() => {
+              setTimeout(() => {
+                isDraggingHeroRef.current = false;
+              }, 150);
+            }}
+            onMomentumScrollEnd={() => {
+              isDraggingHeroRef.current = false;
+            }}
+            style={[
+              styles.heroScroll,
+              { width, height: heroHeight },
+              Platform.OS === "web" &&
+                ({
+                  scrollSnapType: "x mandatory",
+                  WebkitOverflowScrolling: "touch",
+                  touchAction: "pan-x pan-y",
+                } as any),
+            ]}
+          >
+            {heroBanners.map((item) => (
               <Pressable
-                style={styles.hero}
-                onPress={() => router.push("/(tabs)/shop")}
+                key={item.id}
+                style={[
+                  styles.hero,
+                  { width, height: heroHeight },
+                  Platform.OS === "web" &&
+                    ({
+                      scrollSnapAlign: "start",
+                      touchAction: "pan-x pan-y",
+                      userSelect: "none",
+                    } as any),
+                ]}
+                onPressIn={(e) => {
+                  const { pageX, pageY } = e.nativeEvent;
+                  touchStartRef.current = { x: pageX, y: pageY };
+                }}
+                onPress={(e) => {
+                  if (isDraggingHeroRef.current) return;
+                  if (touchStartRef.current) {
+                    const dx = Math.abs(
+                      e.nativeEvent.pageX - touchStartRef.current.x,
+                    );
+                    const dy = Math.abs(
+                      e.nativeEvent.pageY - touchStartRef.current.y,
+                    );
+                    if (dx > 8 || dy > 8) return;
+                  }
+                  router.push("/(tabs)/shop");
+                }}
                 testID="hero-banner"
               >
                 <Image
                   source={item.image}
-                  style={styles.heroImage}
+                  style={[
+                    styles.heroImage,
+                    Platform.OS === "web" &&
+                      ({
+                        WebkitUserDrag: "none",
+                        userSelect: "none",
+                      } as any),
+                  ]}
                   contentFit="cover"
                   transition={250}
                   pointerEvents="none"
                 />
               </Pressable>
-            )}
-          />
+            ))}
+          </ScrollView>
 
           {/* Dots Indicator */}
           <View style={styles.dotsContainer}>
             {heroBanners.map((_, idx) => (
               <Pressable
                 key={idx}
-                onPress={() =>
-                  heroCarouselRef.current?.scrollTo({
-                    index: idx,
-                    animated: true,
-                  })
-                }
+                hitSlop={8}
+                onPress={() => scrollToHeroIndex(idx, true)}
                 style={[
                   styles.dot,
                   activeHeroIndex === idx && styles.activeDot,
@@ -213,10 +312,10 @@ export default function Home() {
             source={isMobile ? Overview : Overview1}
             style={{
               width: "100%",
-              height: isMobile ? 160 : 420,
-          
+              height: isMobile ? 200 : 420,
             }}
             contentFit="contain"
+            pointerEvents="none"
           />
         </View>
 
@@ -231,7 +330,7 @@ export default function Home() {
             styles.footerWrap,
             {
               paddingHorizontal: alignedPad,
-              paddingBottom: Math.max(insets.bottom, spacing.md),
+              paddingBottom: Math.max(insets.bottom, spacing.lg),
             },
           ]}
         >
@@ -247,16 +346,24 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "#FFFFFF",
     paddingTop: spacing.xs,
+    ...(Platform.OS === "web" ? ({ minHeight: 0 } as any) : null),
+  },
+  scrollView: {
+    flex: 1,
+    ...(Platform.OS === "web"
+      ? ({ minHeight: 0, touchAction: "pan-y" } as any)
+      : null),
   },
   heroWrap: {
     width: "100%",
     position: "relative",
     backgroundColor: "#FAF5EE",
+    overflow: "hidden",
+  },
+  heroScroll: {
+    flexGrow: 0,
   },
   hero: {
-    flex: 1,
-    width: "100%",
-    height: "100%",
     overflow: "hidden",
   },
   heroImage: {
@@ -270,6 +377,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: "#FFFFFF",
     padding: 0,
+    overflow: "hidden",
     zIndex: 2,
   },
   shopSectionWrap: {

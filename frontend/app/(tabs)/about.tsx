@@ -85,6 +85,7 @@ const styles = StyleSheet.create({
     width: "100%",
     paddingTop: spacing.sm,
     paddingBottom: spacing.xs,
+    paddingHorizontal:spacing.md
   },
 
   card: {

@@ -1,21 +1,17 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
   Pressable,
-  FlatList,
   Modal,
+  Platform,
   useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams } from "expo-router";
 import { Feather } from "@expo/vector-icons";
-import BottomSheet, {
-  BottomSheetBackdrop,
-  BottomSheetView,
-} from "@gorhom/bottom-sheet";
 
 import { colors, font, fontSize, radius, shadow, spacing } from "@/src/theme";
 import { api } from "@/src/api/client";
@@ -47,6 +43,14 @@ const PRICE_RANGES = [
 ];
 
 const MAX_CONTENT_W = 1040;
+
+function chunkArray<T>(items: T[], size: number): T[][] {
+  const rows: T[][] = [];
+  for (let i = 0; i < items.length; i += size) {
+    rows.push(items.slice(i, i + size));
+  }
+  return rows;
+}
 
 export default function Shop() {
   const insets = useSafeAreaInsets();
@@ -83,9 +87,8 @@ export default function Shop() {
 
   const [desktopSortOpen, setDesktopSortOpen] = useState(false);
   const [desktopFilterOpen, setDesktopFilterOpen] = useState(false);
-
-  const filterSheet = useRef<BottomSheet>(null);
-  const sortSheet = useRef<BottomSheet>(null);
+  const [mobileSortOpen, setMobileSortOpen] = useState(false);
+  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
 
   useEffect(() => {
     if (params.category) setSelectedCat(params.category);
@@ -141,22 +144,22 @@ export default function Shop() {
 
   const openSort = () => {
     if (isDesktop) setDesktopSortOpen(true);
-    else sortSheet.current?.expand();
+    else setMobileSortOpen(true);
   };
 
   const closeSort = () => {
     if (isDesktop) setDesktopSortOpen(false);
-    else sortSheet.current?.close();
+    else setMobileSortOpen(false);
   };
 
   const openFilter = () => {
     if (isDesktop) setDesktopFilterOpen(true);
-    else filterSheet.current?.expand();
+    else setMobileFilterOpen(true);
   };
 
   const closeFilter = () => {
     if (isDesktop) setDesktopFilterOpen(false);
-    else filterSheet.current?.close();
+    else setMobileFilterOpen(false);
   };
 
   const cats = [
@@ -165,6 +168,19 @@ export default function Shop() {
   ];
 
   const skeletonCount = NUM_COLUMNS * 2;
+  const skeletonRows = useMemo(
+    () =>
+      chunkArray(
+        Array.from({ length: skeletonCount }, (_, i) => i),
+        NUM_COLUMNS,
+      ),
+    [skeletonCount, NUM_COLUMNS],
+  );
+  const productRows = useMemo(
+    () => chunkArray(products, NUM_COLUMNS),
+    [products, NUM_COLUMNS],
+  );
+
   const activeSortLabel = SORTS.find((s) => s.key === sort)?.label;
 
   const renderSortBody = () => (
@@ -275,12 +291,20 @@ export default function Shop() {
   const renderCategoryList = () => (
     <ScrollView
       horizontal
+      nestedScrollEnabled={true}
       showsHorizontalScrollIndicator={false}
       contentContainerStyle={[
         styles.chipRow,
         { paddingHorizontal: pagePad },
       ]}
-      style={isDesktop ? { flex: 1 } : undefined}
+      style={[
+        isDesktop ? { flex: 1 } : undefined,
+        Platform.OS === "web" &&
+          ({
+            WebkitOverflowScrolling: "touch",
+            touchAction: "pan-x pan-y",
+          } as any),
+      ]}
     >
       {cats.map((c) => (
         <Chip
@@ -379,29 +403,32 @@ export default function Shop() {
 
       {/* Scrollable Body with Centered Grid + Full-Width Footer */}
       <ScrollView
-        style={{ flex: 1 }}
+        style={styles.bodyScroll}
+        nestedScrollEnabled={true}
+        keyboardShouldPersistTaps="handled"
+        scrollEventThrottle={16}
         contentContainerStyle={{ flexGrow: 1 }}
         showsVerticalScrollIndicator={false}
       >
         {loading ? (
           <View style={styles.container}>
-            <FlatList
-              key={`skeleton-grid-${NUM_COLUMNS}`}
-              data={Array.from({ length: skeletonCount })}
-              keyExtractor={(_, index) => `skeleton-${index}`}
-              numColumns={NUM_COLUMNS}
-              scrollEnabled={false}
-              columnWrapperStyle={{ gap: GAP }}
-              contentContainerStyle={[
-                styles.gridPad,
-                { paddingHorizontal: pagePad },
-              ]}
-              renderItem={() => (
-                <View style={{ width: CARD_W, marginBottom: GAP }}>
-                  <ProductCardSkeleton width={CARD_W} />
+            <View style={[styles.gridPad, { paddingHorizontal: pagePad }]}>
+              {skeletonRows.map((rowItems, rowIndex) => (
+                <View
+                  key={`skeleton-row-${rowIndex}`}
+                  style={[styles.gridRow, { gap: GAP }]}
+                >
+                  {rowItems.map((itemIndex) => (
+                    <View
+                      key={`skeleton-${itemIndex}`}
+                      style={{ width: CARD_W, marginBottom: GAP }}
+                    >
+                      <ProductCardSkeleton width={CARD_W} />
+                    </View>
+                  ))}
                 </View>
-              )}
-            />
+              ))}
+            </View>
           </View>
         ) : error ? (
           <View style={[styles.container, { flex: 1 }]}>
@@ -427,28 +454,26 @@ export default function Shop() {
           </View>
         ) : (
           <View style={styles.container}>
-            <FlatList
-              key={`product-grid-${NUM_COLUMNS}`}
-              data={products}
-              keyExtractor={(p) => p.id}
-              numColumns={NUM_COLUMNS}
-              scrollEnabled={false}
-              columnWrapperStyle={{ gap: GAP }}
-              contentContainerStyle={[
-                styles.gridPad,
-                { paddingHorizontal: pagePad },
-              ]}
-              renderItem={({ item }) => (
+            <View style={[styles.gridPad, { paddingHorizontal: pagePad }]}>
+              {productRows.map((rowItems, rowIndex) => (
                 <View
-                  style={[
-                    styles.cardFrame,
-                    { width: CARD_W, marginBottom: GAP },
-                  ]}
+                  key={`product-row-${rowIndex}`}
+                  style={[styles.gridRow, { gap: GAP }]}
                 >
-                  <ProductCard product={item} width={CARD_W} />
+                  {rowItems.map((item) => (
+                    <View
+                      key={item.id}
+                      style={[
+                        styles.cardFrame,
+                        { width: CARD_W, marginBottom: GAP },
+                      ]}
+                    >
+                      <ProductCard product={item} width={CARD_W} />
+                    </View>
+                  ))}
                 </View>
-              )}
-            />
+              ))}
+            </View>
           </View>
         )}
 
@@ -501,45 +526,45 @@ export default function Shop() {
       {/* Mobile Sort & Filter Bottom Sheets */}
       {!isDesktop && (
         <>
-          <BottomSheet
-            ref={sortSheet}
-            index={-1}
-            snapPoints={[420]}
-            enablePanDownToClose
-            backdropComponent={(p) => (
-              <BottomSheetBackdrop
-                {...p}
-                disappearsOnIndex={-1}
-                appearsOnIndex={0}
-              />
-            )}
-            handleIndicatorStyle={{ backgroundColor: colors.borderStrong }}
-            backgroundStyle={{ backgroundColor: "#FFFFFF" }}
+          <Modal
+            visible={mobileSortOpen}
+            transparent
+            animationType="slide"
+            onRequestClose={closeSort}
           >
-            <BottomSheetView style={styles.sheet}>
-              {renderSortBody()}
-            </BottomSheetView>
-          </BottomSheet>
+            <Pressable style={styles.sheetBackdrop} onPress={closeSort}>
+              <Pressable
+                style={[styles.mobileSheetCard, { minHeight: 420 }]}
+                onPress={(e) => e.stopPropagation()}
+              >
+                <View style={styles.sheetHandle} />
+                <View style={styles.sheet}>{renderSortBody()}</View>
+              </Pressable>
+            </Pressable>
+          </Modal>
 
-          <BottomSheet
-            ref={filterSheet}
-            index={-1}
-            snapPoints={[560]}
-            enablePanDownToClose
-            backdropComponent={(p) => (
-              <BottomSheetBackdrop
-                {...p}
-                disappearsOnIndex={-1}
-                appearsOnIndex={0}
-              />
-            )}
-            handleIndicatorStyle={{ backgroundColor: colors.borderStrong }}
-            backgroundStyle={{ backgroundColor: "#FFFFFF" }}
+          <Modal
+            visible={mobileFilterOpen}
+            transparent
+            animationType="slide"
+            onRequestClose={closeFilter}
           >
-            <BottomSheetView style={styles.sheet}>
-              {renderFilterBody()}
-            </BottomSheetView>
-          </BottomSheet>
+            <Pressable style={styles.sheetBackdrop} onPress={closeFilter}>
+              <Pressable
+                style={[styles.mobileSheetCard, { minHeight: 560 }]}
+                onPress={(e) => e.stopPropagation()}
+              >
+                <View style={styles.sheetHandle} />
+                <ScrollView
+                  showsVerticalScrollIndicator={false}
+                  bounces={false}
+                  contentContainerStyle={styles.sheet}
+                >
+                  {renderFilterBody()}
+                </ScrollView>
+              </Pressable>
+            </Pressable>
+          </Modal>
         </>
       )}
     </View>
@@ -550,6 +575,18 @@ const styles = StyleSheet.create({
   wrap: {
     flex: 1,
     backgroundColor: "#F3F4F6",
+    ...(Platform.OS === "web" ? ({ minHeight: 0 } as any) : null),
+  },
+  bodyScroll: {
+    flex: 1,
+    ...(Platform.OS === "web"
+      ? ({
+          minHeight: 0,
+          overflowX: "hidden",
+          WebkitOverflowScrolling: "touch",
+          touchAction: "pan-y",
+        } as any)
+      : null),
   },
   header: {
     backgroundColor: "#FFFFFF",
@@ -649,6 +686,10 @@ const styles = StyleSheet.create({
     paddingTop: spacing.md,
     paddingBottom: spacing.xl,
   },
+  gridRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+  },
   fullFooterWrap: {
     width: "100%",
     marginTop: spacing.xxl,
@@ -674,6 +715,28 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     padding: spacing.xl,
     ...shadow.float,
+  },
+  sheetBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(15, 23, 42, 0.48)",
+    justifyContent: "flex-end",
+  },
+  mobileSheetCard: {
+    width: "100%",
+    maxHeight: "85%",
+    backgroundColor: "#FFFFFF",
+    // borderTopLeftRadius: radius.xl,
+    // borderTopRightRadius: radius.xl,
+    paddingTop: spacing.sm,
+    ...shadow.float,
+  },
+  sheetHandle: {
+    alignSelf: "center",
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.borderStrong,
+    marginBottom: spacing.xs,
   },
   sheetHead: {
     flexDirection: "row",

@@ -708,35 +708,20 @@
 //   },
 // });
 
-
-import React, {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   View,
   Text,
   StyleSheet,
   Pressable,
-  FlatList,
   Modal,
+  Platform,
   useWindowDimensions,
 } from "react-native";
 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
-
-import {
-  BottomSheetModal,
-  BottomSheetModalProvider,
-  BottomSheetBackdrop,
-  BottomSheetView,
-} from "@gorhom/bottom-sheet";
 
 import { colors, font, fontSize, radius, shadow, spacing } from "@/src/theme";
 
@@ -756,6 +741,7 @@ import AboutUsScreen from "./about";
 const MAX_CONTENT_W = 1040;
 const DESKTOP_FEATURED_COUNT = 6; // 3 in 1st row + 3 in 2nd row
 const DESKTOP_ROW_SIZE = 3;
+const MOBILE_ROW_SIZE = 2;
 
 const SORTS = [
   { key: "recommended", label: "Recommended" },
@@ -813,11 +799,8 @@ export default function HomePageShop() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [desktopSortOpen, setDesktopSortOpen] = useState(false);
-  const [desktopFilterOpen, setDesktopFilterOpen] = useState(false);
-
-  const filterSheetRef = useRef<BottomSheetModal>(null);
-  const sortSheetRef = useRef<BottomSheetModal>(null);
+  const [sortOpen, setSortOpen] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
 
   useEffect(() => {
     if (params.category) setSelectedCat(params.category);
@@ -883,6 +866,16 @@ export default function HomePageShop() {
     return rows;
   }, [products]);
 
+  const mobileRows = useMemo(() => {
+    const rows: Product[][] = [];
+
+    for (let i = 0; i < products.length; i += MOBILE_ROW_SIZE) {
+      rows.push(products.slice(i, i + MOBILE_ROW_SIZE));
+    }
+
+    return rows;
+  }, [products]);
+
   const resetFilters = () => {
     setDietary(null);
     setPriceRange(null);
@@ -891,37 +884,10 @@ export default function HomePageShop() {
     setNeed(undefined);
   };
 
-  const openSort = () => {
-    if (isDesktop) setDesktopSortOpen(true);
-    else sortSheetRef.current?.present();
-  };
-
-  const closeSort = () => {
-    if (isDesktop) setDesktopSortOpen(false);
-    else sortSheetRef.current?.dismiss();
-  };
-
-  const openFilter = () => {
-    if (isDesktop) setDesktopFilterOpen(true);
-    else filterSheetRef.current?.present();
-  };
-
-  const closeFilter = () => {
-    if (isDesktop) setDesktopFilterOpen(false);
-    else filterSheetRef.current?.dismiss();
-  };
-
-  const renderBackdrop = useCallback(
-    (props: any) => (
-      <BottomSheetBackdrop
-        {...props}
-        disappearsOnIndex={-1}
-        appearsOnIndex={0}
-        pressBehavior="close"
-      />
-    ),
-    [],
-  );
+  const openSort = () => setSortOpen(true);
+  const closeSort = () => setSortOpen(false);
+  const openFilter = () => setFilterOpen(true);
+  const closeFilter = () => setFilterOpen(false);
 
   const renderSectionHeader = () => (
     <View style={styles.sectionHeaderWrap}>
@@ -963,11 +929,9 @@ export default function HomePageShop() {
     <>
       <View style={styles.sheetHead}>
         <Text style={styles.sheetTitle}>Sort By</Text>
-        {isDesktop && (
-          <Pressable onPress={closeSort} style={styles.closeBtn} hitSlop={8}>
-            <Feather name="x" size={18} color={colors.onSurface} />
-          </Pressable>
-        )}
+        <Pressable onPress={closeSort} style={styles.closeBtn} hitSlop={8}>
+          <Feather name="x" size={18} color={colors.onSurface} />
+        </Pressable>
       </View>
 
       {SORTS.map((s) => {
@@ -1001,11 +965,9 @@ export default function HomePageShop() {
     <>
       <View style={styles.sheetHead}>
         <Text style={styles.sheetTitle}>Filters</Text>
-        {isDesktop && (
-          <Pressable onPress={closeFilter} style={styles.closeBtn} hitSlop={8}>
-            <Feather name="x" size={18} color={colors.onSurface} />
-          </Pressable>
-        )}
+        <Pressable onPress={closeFilter} style={styles.closeBtn} hitSlop={8}>
+          <Feather name="x" size={18} color={colors.onSurface} />
+        </Pressable>
       </View>
 
       <Text style={styles.filterGroup}>Price</Text>
@@ -1068,212 +1030,207 @@ export default function HomePageShop() {
   const skeletonCount = isDesktop ? DESKTOP_FEATURED_COUNT : numColumns * 2;
 
   return (
-    <BottomSheetModalProvider>
-      <View style={[styles.wrap, isMobile && styles.wrapMobile]}>
-        {loading ? (
-          <View>
-            <View style={styles.sectionBg}>
-              <View style={[styles.container, { paddingHorizontal: pagePad }]}>
-                {renderSectionHeader()}
-              </View>
-              <View
-                style={[
-                  styles.container,
-                  styles.gridPad,
-                  styles.contentBelowHeader,
-                  { paddingHorizontal: pagePad },
-                ]}
-              >
-                <View style={[styles.gridRow, { gap: GAP }]}>
-                  {Array.from({ length: skeletonCount }).map((_, i) => (
-                    <View
-                      key={i}
-                      style={{ width: cardWidth, marginBottom: GAP }}
-                    >
-                      <ProductCardSkeleton width={cardWidth} />
-                    </View>
-                  ))}
-                </View>
-              </View>
+    <View style={[styles.wrap, isMobile && styles.wrapMobile]}>
+      {loading ? (
+        <View>
+          <View style={styles.sectionBg}>
+            <View style={[styles.container, { paddingHorizontal: pagePad }]}>
+              {renderSectionHeader()}
             </View>
-            <AboutUsScreen />
-          </View>
-        ) : error ? (
-          <View>
-            <View style={[styles.sectionBg, styles.stateSectionPad]}>
-              <View style={[styles.container, { paddingHorizontal: pagePad }]}>
-                {renderSectionHeader()}
-              </View>
-              <View style={[styles.container, styles.contentBelowHeader]}>
-                <EmptyState
-                  icon="wifi-off"
-                  title="Couldn't load products"
-                  subtitle={error}
-                  ctaTitle="Retry"
-                  onPress={load}
-                  testID="shop-error"
-                />
-              </View>
-            </View>
-            <AboutUsScreen />
-          </View>
-        ) : isEmpty ? (
-          <View>
-            <View style={[styles.sectionBg, styles.stateSectionPad]}>
-              <View style={[styles.container, { paddingHorizontal: pagePad }]}>
-                {renderSectionHeader()}
-              </View>
-              <View style={[styles.container, styles.contentBelowHeader]}>
-                <EmptyState
-                  icon="search"
-                  title="No products found"
-                  subtitle="Try adjusting your filters."
-                  ctaTitle="Clear Filters"
-                  onPress={resetFilters}
-                  testID="shop-empty"
-                />
-              </View>
-            </View>
-            <AboutUsScreen />
-          </View>
-        ) : isMobile ? (
-          <FlatList
-            data={products}
-            keyExtractor={(p) => p.id}
-            numColumns={numColumns}
-            key={`grid-${numColumns}`}
-            scrollEnabled={false}
-            ListHeaderComponent={renderSectionHeader}
-            ListHeaderComponentStyle={styles.listHeaderSpacing}
-            ListFooterComponent={<AboutUsScreen />}
-            columnWrapperStyle={[styles.columnWrapper, { gap: GAP }]}
-            contentContainerStyle={[
-              styles.gridPad,
-              { paddingHorizontal: pagePad },
-            ]}
-            showsVerticalScrollIndicator={false}
-            renderItem={({ item, index }) => (
-              <View
-                style={[
-                  styles.cardFrame,
-                  { width: cardWidth, marginBottom: GAP },
-                  index < numColumns && styles.firstRowCardTopMargin,
-                ]}
-              >
-                <ProductCard product={item} width={cardWidth} />
-              </View>
-            )}
-          />
-        ) : (
-          <View>
             <View
               style={[
                 styles.container,
                 styles.gridPad,
+                styles.contentBelowHeader,
                 { paddingHorizontal: pagePad },
               ]}
             >
-              {renderSectionHeader()}
-              <View style={styles.desktopRowsWrap}>
-                {desktopRows.map((rowItems, rowIndex) => (
+              <View style={[styles.gridRow, { gap: GAP }]}>
+                {Array.from({ length: skeletonCount }).map((_, i) => (
                   <View
-                    key={`row-${rowIndex}`}
-                    style={[
-                      styles.centeredDesktopRow,
-                      { gap: GAP },
-                      rowIndex === 0 && styles.firstRowCardTopMargin,
-                    ]}
+                    key={i}
+                    style={{ width: cardWidth, marginBottom: GAP }}
                   >
-                    {rowItems.map((item) => (
-                      <View
-                        key={item.id}
-                        style={[
-                          styles.cardFrame,
-                          { width: cardWidth, marginBottom: GAP },
-                        ]}
-                      >
-                        <ProductCard product={item} width={cardWidth} />
-                      </View>
-                    ))}
+                    <ProductCardSkeleton width={cardWidth} />
                   </View>
                 ))}
               </View>
             </View>
-            <AboutUsScreen />
           </View>
-        )}
+          <AboutUsScreen />
+        </View>
+      ) : error ? (
+        <View>
+          <View style={[styles.sectionBg, styles.stateSectionPad]}>
+            <View style={[styles.container, { paddingHorizontal: pagePad }]}>
+              {renderSectionHeader()}
+            </View>
+            <View style={[styles.container, styles.contentBelowHeader]}>
+              <EmptyState
+                icon="wifi-off"
+                title="Couldn't load products"
+                subtitle={error}
+                ctaTitle="Retry"
+                onPress={load}
+                testID="shop-error"
+              />
+            </View>
+          </View>
+          <AboutUsScreen />
+        </View>
+      ) : isEmpty ? (
+        <View>
+          <View style={[styles.sectionBg, styles.stateSectionPad]}>
+            <View style={[styles.container, { paddingHorizontal: pagePad }]}>
+              {renderSectionHeader()}
+            </View>
+            <View style={[styles.container, styles.contentBelowHeader]}>
+              <EmptyState
+                icon="search"
+                title="No products found"
+                subtitle="Try adjusting your filters."
+                ctaTitle="Clear Filters"
+                onPress={resetFilters}
+                testID="shop-empty"
+              />
+            </View>
+          </View>
+          <AboutUsScreen />
+        </View>
+      ) : isMobile ? (
+        <View>
+          <View
+            style={[
+              styles.container,
+              styles.gridPad,
+              { paddingHorizontal: pagePad },
+            ]}
+          >
+            {renderSectionHeader()}
+            <View style={styles.mobileRowsWrap}>
+              {mobileRows.map((rowItems, rowIndex) => (
+                <View
+                  key={`mobile-row-${rowIndex}`}
+                  style={[
+                    styles.mobileRow,
+                    { gap: GAP },
+                    rowIndex === 0 && styles.firstRowCardTopMargin,
+                  ]}
+                >
+                  {rowItems.map((item) => (
+                    <View
+                      key={item.id}
+                      style={[
+                        styles.cardFrame,
+                        { width: cardWidth, marginBottom: GAP },
+                      ]}
+                    >
+                      <ProductCard product={item} width={cardWidth} />
+                    </View>
+                  ))}
+                </View>
+              ))}
+            </View>
+          </View>
+          <AboutUsScreen />
+        </View>
+      ) : (
+        <View>
+          <View
+            style={[
+              styles.container,
+              styles.gridPad,
+              { paddingHorizontal: pagePad },
+            ]}
+          >
+            {renderSectionHeader()}
+            <View style={styles.desktopRowsWrap}>
+              {desktopRows.map((rowItems, rowIndex) => (
+                <View
+                  key={`row-${rowIndex}`}
+                  style={[
+                    styles.centeredDesktopRow,
+                    { gap: GAP },
+                    rowIndex === 0 && styles.firstRowCardTopMargin,
+                  ]}
+                >
+                  {rowItems.map((item) => (
+                    <View
+                      key={item.id}
+                      style={[
+                        styles.cardFrame,
+                        { width: cardWidth, marginBottom: GAP },
+                      ]}
+                    >
+                      <ProductCard product={item} width={cardWidth} />
+                    </View>
+                  ))}
+                </View>
+              ))}
+            </View>
+          </View>
+          <AboutUsScreen />
+        </View>
+      )}
 
-        {/* =================================================
-            DESKTOP SORT & FILTER MODALS
-            ================================================= */}
+      {/* =================================================
+          SORT MODAL / BOTTOM SHEET
+          ================================================= */}
 
-        <Modal
-          visible={isDesktop && desktopSortOpen}
-          transparent
-          animationType="fade"
-          onRequestClose={closeSort}
+      <Modal
+        visible={sortOpen}
+        transparent
+        animationType={isDesktop ? "fade" : "slide"}
+        onRequestClose={closeSort}
+      >
+        <Pressable
+          style={isDesktop ? styles.modalBackdrop : styles.sheetBackdrop}
+          onPress={closeSort}
         >
-          <Pressable style={styles.modalBackdrop} onPress={closeSort}>
-            <Pressable
-              style={styles.modalCard}
-              onPress={(e) => e.stopPropagation()}
-            >
-              {renderSortBody()}
-            </Pressable>
+          <Pressable
+            style={[
+              isDesktop ? styles.modalCard : styles.mobileSheetCard,
+              !isDesktop && {
+                paddingBottom: Math.max(insets.bottom, spacing.xxl),
+              },
+            ]}
+            onPress={(e) => e.stopPropagation()}
+          >
+            {!isDesktop && <View style={styles.sheetHandle} />}
+            {renderSortBody()}
           </Pressable>
-        </Modal>
+        </Pressable>
+      </Modal>
 
-        <Modal
-          visible={isDesktop && desktopFilterOpen}
-          transparent
-          animationType="fade"
-          onRequestClose={closeFilter}
+      {/* =================================================
+          FILTER MODAL / BOTTOM SHEET
+          ================================================= */}
+
+      <Modal
+        visible={filterOpen}
+        transparent
+        animationType={isDesktop ? "fade" : "slide"}
+        onRequestClose={closeFilter}
+      >
+        <Pressable
+          style={isDesktop ? styles.modalBackdrop : styles.sheetBackdrop}
+          onPress={closeFilter}
         >
-          <Pressable style={styles.modalBackdrop} onPress={closeFilter}>
-            <Pressable
-              style={styles.modalCard}
-              onPress={(e) => e.stopPropagation()}
-            >
-              {renderFilterBody()}
-            </Pressable>
+          <Pressable
+            style={[
+              isDesktop ? styles.modalCard : styles.mobileSheetCard,
+              !isDesktop && {
+                paddingBottom: Math.max(insets.bottom, spacing.xxl),
+              },
+            ]}
+            onPress={(e) => e.stopPropagation()}
+          >
+            {!isDesktop && <View style={styles.sheetHandle} />}
+            {renderFilterBody()}
           </Pressable>
-        </Modal>
-
-        {/* =================================================
-            MOBILE SORT & FILTER BOTTOM SHEETS
-            ================================================= */}
-
-        {!isDesktop && (
-          <>
-            <BottomSheetModal
-              ref={sortSheetRef}
-              snapPoints={[420]}
-              enablePanDownToClose
-              backdropComponent={renderBackdrop}
-              handleIndicatorStyle={{ backgroundColor: colors.borderStrong }}
-              backgroundStyle={{ backgroundColor: "#F3F4F6" }}
-            >
-              <BottomSheetView style={styles.sheet}>
-                {renderSortBody()}
-              </BottomSheetView>
-            </BottomSheetModal>
-
-            <BottomSheetModal
-              ref={filterSheetRef}
-              snapPoints={[560]}
-              enablePanDownToClose
-              backdropComponent={renderBackdrop}
-              handleIndicatorStyle={{ backgroundColor: colors.borderStrong }}
-              backgroundStyle={{ backgroundColor: "#F3F4F6" }}
-            >
-              <BottomSheetView style={styles.sheet}>
-                {renderFilterBody()}
-              </BottomSheetView>
-            </BottomSheetModal>
-          </>
-        )}
-      </View>
-    </BottomSheetModalProvider>
+        </Pressable>
+      </Modal>
+    </View>
   );
 }
 
@@ -1283,9 +1240,10 @@ export default function HomePageShop() {
 
 const styles = StyleSheet.create({
   wrap: {
-    flex: 1,
+    width: "100%",
     backgroundColor: "#F3F4F6",
     marginTop: 64,
+    ...(Platform.OS === "web" ? ({ touchAction: "pan-y" } as any) : null),
   },
   wrapMobile: {
     marginTop: 30,
@@ -1310,10 +1268,7 @@ const styles = StyleSheet.create({
      CENTERED SECTION HEADER
      ===================================================== */
 
-  sectionHeaderWrap: {
-    // marginTop: spacing.xl,
-    // paddingTop: spacing.md,
-  },
+  sectionHeaderWrap: {},
 
   centeredHeader: {
     flexDirection: "row",
@@ -1368,10 +1323,6 @@ const styles = StyleSheet.create({
      32PX SPACING BELOW HEADER
      ===================================================== */
 
-  listHeaderSpacing: {
-    marginBottom: 0,
-  },
-
   firstRowCardTopMargin: {
     marginTop: 32,
   },
@@ -1388,6 +1339,18 @@ const styles = StyleSheet.create({
     backgroundColor: "#F3F4F6",
   },
 
+  mobileRowsWrap: {
+    width: "100%",
+    backgroundColor: "#F3F4F6",
+  },
+
+  mobileRow: {
+    flexDirection: "row",
+    justifyContent: "flex-start",
+    alignItems: "flex-start",
+    width: "100%",
+  },
+
   desktopRowsWrap: {
     width: "100%",
     alignItems: "center",
@@ -1399,10 +1362,6 @@ const styles = StyleSheet.create({
     justifyContent: "flex-start",
     alignItems: "flex-start",
     width: "100%",
-  },
-
-  columnWrapper: {
-    justifyContent: "flex-start",
   },
 
   cardFrame: {
@@ -1429,6 +1388,12 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
   },
 
+  sheetBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(15, 23, 42, 0.48)",
+    justifyContent: "flex-end",
+  },
+
   modalCard: {
     width: "100%",
     maxWidth: 460,
@@ -1438,6 +1403,25 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     padding: spacing.xl,
     ...shadow.float,
+  },
+
+  mobileSheetCard: {
+    width: "100%",
+    backgroundColor: "#F3F4F6",
+    borderTopLeftRadius: radius.lg,
+    borderTopRightRadius: radius.lg,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+    ...shadow.float,
+  },
+
+  sheetHandle: {
+    alignSelf: "center",
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.borderStrong,
+    marginBottom: spacing.md,
   },
 
   sheetHead: {
@@ -1454,12 +1438,6 @@ const styles = StyleSheet.create({
     backgroundColor: "#F3F4F6",
     alignItems: "center",
     justifyContent: "center",
-  },
-
-  sheet: {
-    padding: spacing.lg,
-    paddingBottom: spacing.xxl,
-    backgroundColor: "#F3F4F6",
   },
 
   sheetTitle: {
